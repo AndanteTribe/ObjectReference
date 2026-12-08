@@ -167,6 +167,28 @@ namespace ObjectReference.Tests
         });
 
         [UnityTest]
+        public IEnumerator LoadAsync_Addressable_CachedProgressCanceledWithoutToken_ReusesCanceledResult(
+            [Values(false, true)] bool serialized) => new ToCoroutineEnumerator(async () =>
+        {
+            using IObjectReference<GameObject> reference = serialized
+                ? Environment.CreateSerializableAddressableReference<GameObject>(ObjectReferenceTestEnvironment.CubeGuid)
+                : new AddressableObjectReference<GameObject>(ObjectReferenceTestEnvironment.CubeAddress);
+            var asset = await reference.LoadAsync(CancellationToken.None);
+
+            var progress = new CancelingProgress();
+            var first = reference.LoadAsync(progress, CancellationToken.None);
+            var second = reference.LoadAsync(progress, CancellationToken.None);
+
+            Assert.That(first.IsCanceled, Is.True);
+            Assert.That(second.IsCanceled, Is.True);
+            Assert.That(first.Equals(second), Is.True);
+            var exception = Assert.Throws<OperationCanceledException>(() => first.GetAwaiter().GetResult());
+            Assert.That(exception!.CancellationToken, Is.EqualTo(CancellationToken.None));
+            Assert.Throws<OperationCanceledException>(() => second.GetAwaiter().GetResult());
+            Assert.That(await reference.LoadAsync(CancellationToken.None), Is.SameAs(asset));
+        });
+
+        [UnityTest]
         public IEnumerator LoadAsync_Addressable_WhenLoadingFails_ReleasesHandle(
             [Values(false, true)] bool withProgress) => new ToCoroutineEnumerator(async () =>
         {
@@ -384,6 +406,11 @@ namespace ObjectReference.Tests
         public float Value { get; private set; } = -1.0f;
 
         public void Report(float value) => Value = value;
+    }
+
+    internal sealed class CancelingProgress : IProgress<float>
+    {
+        public void Report(float value) => throw new OperationCanceledException();
     }
 
     internal sealed class ThrowingProgress : IProgress<float>

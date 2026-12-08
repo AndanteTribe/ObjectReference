@@ -20,7 +20,7 @@ namespace ObjectReference
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return LoadResult.FromCanceled<T>(cancellationToken);
+                return new ValueTask<T>(Task.FromCanceled<T>(cancellationToken));
             }
             if (_value == null)
             {
@@ -39,13 +39,32 @@ namespace ObjectReference
             }
             if (cancellationToken.IsCancellationRequested)
             {
-                return LoadResult.FromCanceled<T>(cancellationToken);
+                return new ValueTask<T>(Task.FromCanceled<T>(cancellationToken));
             }
             if (_value == null)
             {
                 throw new NullReferenceException("Object reference is null.");
             }
-            return LoadResult.ReportCompletion(_value, progress);
+            try
+            {
+                progress.Report(1.0f);
+            }
+            catch (OperationCanceledException exception)
+            {
+                if (exception.CancellationToken.IsCancellationRequested)
+                {
+                    return new ValueTask<T>(Task.FromCanceled<T>(exception.CancellationToken));
+                }
+
+                var completion = new TaskCompletionSource<T>();
+                _ = completion.TrySetCanceled(exception.CancellationToken);
+                return new ValueTask<T>(completion.Task);
+            }
+            catch (Exception exception)
+            {
+                return new ValueTask<T>(Task.FromException<T>(exception));
+            }
+            return new ValueTask<T>(_value);
         }
 
         /// <inheritdoc />
