@@ -66,22 +66,6 @@ namespace ObjectReference
                 {
                     progress.Report(1.0f);
                 }
-                catch (OperationCanceledException exception)
-                {
-                    if (exception.CancellationToken == CancellationToken.None)
-                    {
-                        return UniTask.FromCanceled<T>().AsValueTask();
-                    }
-
-                    if (exception.CancellationToken.IsCancellationRequested)
-                    {
-                        return new ValueTask<T>(Task.FromCanceled<T>(exception.CancellationToken));
-                    }
-
-                    var completion = new TaskCompletionSource<T>();
-                    _ = completion.TrySetCanceled(exception.CancellationToken);
-                    return new ValueTask<T>(completion.Task);
-                }
                 catch (Exception exception)
                 {
                     return new ValueTask<T>(Task.FromException<T>(exception));
