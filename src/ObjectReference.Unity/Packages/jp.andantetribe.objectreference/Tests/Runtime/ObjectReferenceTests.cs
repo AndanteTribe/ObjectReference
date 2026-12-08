@@ -75,7 +75,7 @@ namespace ObjectReference.Tests
             {
                 Assert.That(Environment.HasValidOperationHandle(reference), Is.False);
             }
-            var exception = Assert.Throws<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
+            var exception = Assert.Catch<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
             Assert.That(exception!.CancellationToken, Is.EqualTo(cts.Token));
         }
 
@@ -262,7 +262,7 @@ namespace ObjectReference.Tests
             var pending = reference.LoadAsync(cts.Token);
             Assert.That(pending.IsCanceled, Is.True);
             Assert.That(Environment.HasValidOperationHandle(reference), Is.False);
-            var exception = Assert.Throws<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
+            var exception = Assert.Catch<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
             Assert.That(exception!.CancellationToken, Is.EqualTo(cts.Token));
         }
 
@@ -275,7 +275,7 @@ namespace ObjectReference.Tests
             var pending = reference.LoadAsync(new ProgressRecorder(), cts.Token);
             Assert.That(pending.IsCanceled, Is.True);
             Assert.That(Environment.HasValidOperationHandle(reference), Is.False);
-            var exception = Assert.Throws<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
+            var exception = Assert.Catch<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
             Assert.That(exception!.CancellationToken, Is.EqualTo(cts.Token));
         }
 
