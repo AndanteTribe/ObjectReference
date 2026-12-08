@@ -80,7 +80,6 @@ public class AddressableSample : MonoBehaviour
 ## API
 
 ### `IObjectReference<T>`
-`LoadAsync` は1回だけ待機できる `ObjectLoadAwaitable<T>` を返します。`await reference.LoadAsync(token)` の書き方は変わりません。Unity のメインスレッドで1回だけ `await` してください。組み込みの Addressables 参照は `await` までロードを開始しません。独自実装では既存の `ValueTask<T>` を `new ObjectLoadAwaitable<T>(task)` で包めます。
 
 | メソッド | 説明 |
 |--------|------|

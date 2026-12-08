@@ -4,6 +4,8 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using System.Threading.Tasks;
+using Cysharp.Threading.Tasks;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
@@ -42,56 +44,100 @@ namespace ObjectReference
     /// </code>
     /// </example>
     /// <typeparam name="T"></typeparam>
-    public sealed class AddressableObjectReference<T> : IObjectReference<T>, IAddressableLoad<T> where T : UnityEngine.Object
+    public sealed class AddressableObjectReference<T> : IObjectReference<T> where T : UnityEngine.Object
     {
         private readonly string _address;
         private AsyncOperationHandle<T> _handle;
-        private AddressableLoad _load;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public AddressableObjectReference(string address) => _address = address ?? throw new ArgumentNullException(nameof(address), "Address cannot be null.");
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ObjectLoadAwaitable<T> LoadAsync(CancellationToken cancellationToken) =>
-            new(this, null, cancellationToken);
+        public ValueTask<T> LoadAsync(CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return LoadResult.FromCanceled<T>(cancellationToken);
+            }
+            if (_handle.IsValid() && _handle.Status == AsyncOperationStatus.Succeeded)
+            {
+                return new ValueTask<T>(_handle.Result);
+            }
+
+            return LoadAsyncCore(this, cancellationToken);
+
+            static async ValueTask<T> LoadAsyncCore(AddressableObjectReference<T> reference, CancellationToken cancellationToken)
+            {
+                if (!reference._handle.IsValid())
+                {
+                    reference._handle = Addressables.LoadAssetAsync<T>(reference._address);
+                }
+
+                try
+                {
+                    return await reference._handle.ToUniTask(cancellationToken: cancellationToken);
+                }
+                catch
+                {
+                    reference.Release();
+                    throw;
+                }
+            }
+        }
 
         /// <inheritdoc />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ObjectLoadAwaitable<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
+        public ValueTask<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
         {
             if (progress is null)
             {
                 throw new ArgumentNullException(nameof(progress));
             }
-            return new ObjectLoadAwaitable<T>(this, progress, cancellationToken);
-        }
-
-        ObjectLoadAwaitable<T>.Awaiter IAddressableLoad<T>.BeginLoad(IProgress<float>? progress, CancellationToken cancellationToken)
-        {
-            if (!_handle.IsValid())
+            if (cancellationToken.IsCancellationRequested)
             {
-                _handle = Addressables.LoadAssetAsync<T>(_address);
+                return LoadResult.FromCanceled<T>(cancellationToken);
             }
-            return _load.GetAwaiter(this, _handle, progress, cancellationToken);
-        }
-
-        void IAddressableLoad<T>.EndLoad(int generation, bool succeeded)
-        {
-            if (_load.ShouldRelease(generation, succeeded))
+            if (_handle.IsValid() && _handle.Status == AsyncOperationStatus.Succeeded)
             {
-                Dispose();
+                return LoadResult.ReportCompletion(_handle.Result, progress);
+            }
+
+            return LoadAsyncCore(this, progress, cancellationToken);
+
+            static async ValueTask<T> LoadAsyncCore(AddressableObjectReference<T> reference, IProgress<float> progress, CancellationToken cancellationToken)
+            {
+                if (!reference._handle.IsValid())
+                {
+                    reference._handle = Addressables.LoadAssetAsync<T>(reference._address);
+                }
+
+                T result;
+                try
+                {
+                    result = await reference._handle.ToUniTask(progress: progress, cancellationToken: cancellationToken);
+                }
+                catch
+                {
+                    reference.Release();
+                    throw;
+                }
+
+                progress.Report(1.0f);
+                return result;
             }
         }
 
         /// <inheritdoc />
-        public void Dispose()
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public void Dispose() => Release();
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void Release()
         {
-            var handle = _handle;
-            _handle = default;
-            _load.Reset();
-            if (handle.IsValid())
+            if (_handle.IsValid())
             {
-                handle.Release();
+                _handle.Release();
+                _handle = default;
             }
         }
     }
