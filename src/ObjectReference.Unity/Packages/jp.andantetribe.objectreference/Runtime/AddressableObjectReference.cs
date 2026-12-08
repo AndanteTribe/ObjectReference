@@ -55,7 +55,10 @@ namespace ObjectReference
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ValueTask<T> LoadAsync(CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask<T>(Task.FromCanceled<T>(cancellationToken));
+            }
             if (_handle.IsValid() && _handle.Status == AsyncOperationStatus.Succeeded)
             {
                 return new ValueTask<T>(_handle.Result);
@@ -86,10 +89,24 @@ namespace ObjectReference
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ValueTask<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (progress is null)
+            {
+                throw new ArgumentNullException(nameof(progress));
+            }
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask<T>(Task.FromCanceled<T>(cancellationToken));
+            }
             if (_handle.IsValid() && _handle.Status == AsyncOperationStatus.Succeeded)
             {
-                progress.Report(1.0f);
+                try
+                {
+                    progress.Report(1.0f);
+                }
+                catch (Exception exception)
+                {
+                    return new ValueTask<T>(Task.FromException<T>(exception));
+                }
                 return new ValueTask<T>(_handle.Result);
             }
 

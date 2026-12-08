@@ -59,26 +59,25 @@ namespace ObjectReference.Tests
             Assert.That(progress.Value, Is.EqualTo(1.0f).Within(0.001f));
         });
 
-        [UnityTest]
-        public IEnumerator LoadAsync_WithCancelledToken_ThrowsOperationCanceledException(
-            [ValueSource(nameof(s_referenceKinds))] ReferenceKind kind) => new ToCoroutineEnumerator(async () =>
+        [Test]
+        public void LoadAsync_WithCancelledToken_ReturnsCanceledValueTask(
+            [ValueSource(nameof(s_referenceKinds))] ReferenceKind kind, [Values(false, true)] bool withProgress)
         {
             using var reference = CreateGameObjectReference(kind);
             using var cts = new CancellationTokenSource();
             cts.Cancel();
 
-            var caught = false;
-            try
+            var pending = withProgress
+                ? reference.LoadAsync(new ProgressRecorder(), cts.Token)
+                : reference.LoadAsync(cts.Token);
+            Assert.That(pending.IsCanceled, Is.True);
+            if (kind == ReferenceKind.Addressable)
             {
-                await reference.LoadAsync(cts.Token);
+                Assert.That(Environment.HasValidOperationHandle(reference), Is.False);
             }
-            catch (OperationCanceledException)
-            {
-                caught = true;
-            }
-
-            Assert.That(caught, Is.True);
-        });
+            var exception = Assert.Catch<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
+            Assert.That(exception!.CancellationToken, Is.EqualTo(cts.Token));
+        }
 
         [UnityTest]
         public IEnumerator Dispose_AfterLoad_DoesNotThrow(
@@ -112,6 +111,16 @@ namespace ObjectReference.Tests
                 reference.LoadAsync(new ProgressRecorder(), CancellationToken.None));
         }
 
+        [Test]
+        public void LoadAsync_DirectProgressThrows_ReturnsFaultedValueTask()
+        {
+            using var reference = Environment.CreateSerializableReference(Environment.Cube);
+            var pending = reference.LoadAsync(new ThrowingProgress(), CancellationToken.None);
+
+            Assert.That(pending.IsFaulted, Is.True);
+            Assert.Throws<InvalidOperationException>(() => pending.GetAwaiter().GetResult());
+        }
+
         [UnityTest]
         public IEnumerator LoadAsync_Addressable_SecondCall_ReturnsCachedValue(
             [Values(false, true)] bool withProgress) => new ToCoroutineEnumerator(async () =>
@@ -138,10 +147,13 @@ namespace ObjectReference.Tests
                 ObjectReferenceTestEnvironment.CubeGuid);
             var first = await reference.LoadAsync(CancellationToken.None);
 
+            var pending = reference.LoadAsync(new ThrowingProgress(), CancellationToken.None);
+            Assert.That(pending.IsFaulted, Is.True);
+
             Exception? caught = null;
             try
             {
-                await reference.LoadAsync(new ThrowingProgress(), CancellationToken.None);
+                await pending;
             }
             catch (Exception exception)
             {
@@ -219,43 +231,31 @@ namespace ObjectReference.Tests
             Assert.That(reference, Is.Not.Null);
         }
 
-        [UnityTest]
-        public IEnumerator LoadAsync_WithCancelledToken_ThrowsOperationCanceledException() => new ToCoroutineEnumerator(async () =>
+        [Test]
+        public void LoadAsync_WithCancelledToken_ReturnsCanceledValueTask()
         {
             using var reference = new AddressableObjectReference<GameObject>("some_address");
             using var cts = new CancellationTokenSource();
             cts.Cancel();
-            var caught = false;
-            try
-            {
-                await reference.LoadAsync(cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                caught = true;
-            }
+            var pending = reference.LoadAsync(cts.Token);
+            Assert.That(pending.IsCanceled, Is.True);
+            Assert.That(Environment.HasValidOperationHandle(reference), Is.False);
+            var exception = Assert.Catch<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
+            Assert.That(exception!.CancellationToken, Is.EqualTo(cts.Token));
+        }
 
-            Assert.That(caught, Is.True);
-        });
-
-        [UnityTest]
-        public IEnumerator LoadAsync_WithProgressAndCancelledToken_ThrowsOperationCanceledException() => new ToCoroutineEnumerator(async () =>
+        [Test]
+        public void LoadAsync_WithProgressAndCancelledToken_ReturnsCanceledValueTask()
         {
             using var reference = new AddressableObjectReference<GameObject>("some_address");
             using var cts = new CancellationTokenSource();
             cts.Cancel();
-            var caught = false;
-            try
-            {
-                await reference.LoadAsync(new ProgressRecorder(), cts.Token);
-            }
-            catch (OperationCanceledException)
-            {
-                caught = true;
-            }
-
-            Assert.That(caught, Is.True);
-        });
+            var pending = reference.LoadAsync(new ProgressRecorder(), cts.Token);
+            Assert.That(pending.IsCanceled, Is.True);
+            Assert.That(Environment.HasValidOperationHandle(reference), Is.False);
+            var exception = Assert.Catch<OperationCanceledException>(() => pending.GetAwaiter().GetResult());
+            Assert.That(exception!.CancellationToken, Is.EqualTo(cts.Token));
+        }
 
         [Test]
         public void Dispose_WhenNotLoaded_DoesNotThrow()
@@ -311,10 +311,13 @@ namespace ObjectReference.Tests
                 ObjectReferenceTestEnvironment.CubeAddress);
             var first = await reference.LoadAsync(CancellationToken.None);
 
+            var pending = reference.LoadAsync(new ThrowingProgress(), CancellationToken.None);
+            Assert.That(pending.IsFaulted, Is.True);
+
             Exception? caught = null;
             try
             {
-                await reference.LoadAsync(new ThrowingProgress(), CancellationToken.None);
+                await pending;
             }
             catch (Exception exception)
             {

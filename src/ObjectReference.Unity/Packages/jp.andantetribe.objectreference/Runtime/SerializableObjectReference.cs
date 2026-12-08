@@ -18,7 +18,10 @@ namespace ObjectReference
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ValueTask<T> LoadAsync(CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask<T>(Task.FromCanceled<T>(cancellationToken));
+            }
             if (_value == null)
             {
                 throw new NullReferenceException("Object reference is null.");
@@ -30,12 +33,26 @@ namespace ObjectReference
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public ValueTask<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (progress is null)
+            {
+                throw new ArgumentNullException(nameof(progress));
+            }
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask<T>(Task.FromCanceled<T>(cancellationToken));
+            }
             if (_value == null)
             {
                 throw new NullReferenceException("Object reference is null.");
             }
-            progress.Report(1.0f);
+            try
+            {
+                progress.Report(1.0f);
+            }
+            catch (Exception exception)
+            {
+                return new ValueTask<T>(Task.FromException<T>(exception));
+            }
             return new ValueTask<T>(_value);
         }
 
