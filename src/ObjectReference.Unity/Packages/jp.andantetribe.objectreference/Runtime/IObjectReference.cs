@@ -2,7 +2,6 @@
 
 using System;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace ObjectReference
 {
@@ -13,16 +12,16 @@ namespace ObjectReference
     public interface IObjectReference<T> : IDisposable where T : UnityEngine.Object
     {
         /// <summary>
-        /// Loads the object asynchronously.
+        /// Prepares the load. Await the returned operation once on the Unity main thread.
         /// </summary>
         /// <param name="cancellationToken">Cancellation token.</param>
-        ValueTask<T> LoadAsync(CancellationToken cancellationToken);
+        ObjectLoadAwaitable<T> LoadAsync(CancellationToken cancellationToken);
 
         /// <summary>
-        /// Loads the object asynchronously with progress reporting.
+        /// Prepares the load with progress reporting. Await the returned operation once on the Unity main thread.
         /// </summary>
         /// <param name="progress">Progress callback.</param>
         /// <param name="cancellationToken">Cancellation token.</param>
-        ValueTask<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken);
+        ObjectLoadAwaitable<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken);
     }
 }

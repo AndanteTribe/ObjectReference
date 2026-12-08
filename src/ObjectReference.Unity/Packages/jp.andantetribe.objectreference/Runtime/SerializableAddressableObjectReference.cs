@@ -4,90 +4,58 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using System.Threading.Tasks;
-using Cysharp.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
 
 namespace ObjectReference
 {
     [Serializable]
-    internal sealed class SerializableAddressableObjectReference<T> : IObjectReference<T> where T : UnityEngine.Object
+    internal sealed class SerializableAddressableObjectReference<T> : IObjectReference<T>, IAddressableLoad<T> where T : UnityEngine.Object
     {
         [SerializeField]
         private AssetReferenceT<T> _value = null!;
-        private T? _cached;
+
+        private AddressableLoad _load;
 
         /// <inheritdoc />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ValueTask<T> LoadAsync(CancellationToken cancellationToken)
+        public ObjectLoadAwaitable<T> LoadAsync(CancellationToken cancellationToken) =>
+            new(this, null, cancellationToken);
+
+        /// <inheritdoc />
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public ObjectLoadAwaitable<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_cached != null)
+            if (progress is null)
             {
-                return new ValueTask<T>(_cached);
+                throw new ArgumentNullException(nameof(progress));
             }
+            return new ObjectLoadAwaitable<T>(this, progress, cancellationToken);
+        }
 
-            return LoadAsyncCore(this, cancellationToken);
+        ObjectLoadAwaitable<T>.Awaiter IAddressableLoad<T>.BeginLoad(IProgress<float>? progress, CancellationToken cancellationToken)
+        {
+            var operation = _value.OperationHandle;
+            var handle = operation.IsValid() ? operation.Convert<T>() : _value.LoadAssetAsync<T>();
+            return _load.GetAwaiter(this, handle, progress, cancellationToken);
+        }
 
-            static async ValueTask<T> LoadAsyncCore(SerializableAddressableObjectReference<T> reference, CancellationToken cancellationToken)
+        void IAddressableLoad<T>.EndLoad(int generation, bool succeeded)
+        {
+            if (_load.ShouldRelease(generation, succeeded))
             {
-                try
-                {
-                    reference._cached = await reference._value.LoadAssetAsync<T>().ToUniTask(cancellationToken: cancellationToken);
-                    return reference._cached;
-                }
-                catch
-                {
-                    reference.Release();
-                    throw;
-                }
+                Dispose();
             }
         }
 
         /// <inheritdoc />
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ValueTask<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
+        public void Dispose()
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_cached != null)
-            {
-                progress.Report(1.0f);
-                return new ValueTask<T>(_cached);
-            }
-
-            return LoadAsyncCore(this, progress, cancellationToken);
-
-            static async ValueTask<T> LoadAsyncCore(SerializableAddressableObjectReference<T> reference, IProgress<float> progress, CancellationToken cancellationToken)
-            {
-                try
-                {
-                    reference._cached = await reference._value.LoadAssetAsync<T>().ToUniTask(progress: progress, cancellationToken: cancellationToken);
-                }
-                catch
-                {
-                    reference.Release();
-                    throw;
-                }
-
-                progress.Report(1.0f);
-                return reference._cached;
-            }
-        }
-
-        /// <inheritdoc />
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public void Dispose() => Release();
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void Release()
-        {
-            if (_value.OperationHandle.IsValid())
+            _load.Reset();
+            if (_value != null && _value.OperationHandle.IsValid())
             {
                 _value.ReleaseAsset();
             }
-
-            _cached = null;
         }
     }
 }

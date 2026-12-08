@@ -3,7 +3,6 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace ObjectReference
@@ -16,31 +15,30 @@ namespace ObjectReference
 
         /// <inheritdoc />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ValueTask<T> LoadAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_value == null)
-            {
-                throw new NullReferenceException("Object reference is null.");
-            }
-            return new ValueTask<T>(_value);
-        }
+        public ObjectLoadAwaitable<T> LoadAsync(CancellationToken cancellationToken) => Load(null, cancellationToken);
 
         /// <inheritdoc />
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public ValueTask<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
+        public ObjectLoadAwaitable<T> LoadAsync(IProgress<float> progress, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (_value == null)
+            if (progress is null)
+            {
+                throw new ArgumentNullException(nameof(progress));
+            }
+            return Load(progress, cancellationToken);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private ObjectLoadAwaitable<T> Load(IProgress<float>? progress, CancellationToken cancellationToken)
+        {
+            if (!cancellationToken.IsCancellationRequested && _value == null)
             {
                 throw new NullReferenceException("Object reference is null.");
             }
-            progress.Report(1.0f);
-            return new ValueTask<T>(_value);
+            return new ObjectLoadAwaitable<T>(_value, progress, cancellationToken);
         }
 
         /// <inheritdoc />
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
         }

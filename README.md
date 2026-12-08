@@ -80,6 +80,7 @@ public class AddressableSample : MonoBehaviour
 ## API
 
 ### `IObjectReference<T>`
+Both `LoadAsync` overloads now return a single-use `ObjectLoadAwaitable<T>`. Direct `await reference.LoadAsync(token)` is unchanged: await once on the Unity main thread. Built-in Addressables references do not start loading until awaited. Custom implementations can wrap an existing `ValueTask<T>` with `new ObjectLoadAwaitable<T>(task)`.
 
 | Method | Description |
 |--------|-------------|
